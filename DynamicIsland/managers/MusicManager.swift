@@ -753,6 +753,13 @@ class MusicManager: ObservableObject {
     private var lastArtworkContentIdentifier: String? = nil
     private var lastArtworkContentURL: String? = nil
 
+    // The player's own title, artist and album. `songTitle`, `artistName` and
+    // `album` are what is shown, with Traditional Chinese in Simplified
+    // characters; lookups go by these, as the services know the track by them.
+    private var sourceTitle: String = "I'm Handsome"
+    private var sourceArtist: String = "Me"
+    private var sourceAlbum: String = "Self Love"
+
     @Published var flipAngle: Double = 0
     @Published var lastFlipDirection: SkipDirection = .forward
     private let flipAnimationDuration: TimeInterval = 0.45
@@ -1038,16 +1045,25 @@ class MusicManager: ObservableObject {
             self.videoArtworkURL = state.liveArtworkURL
         }
 
-        if state.title != self.songTitle {
-            self.songTitle = state.title
+        self.sourceTitle = state.title
+        self.sourceArtist = state.artist
+        self.sourceAlbum = state.album
+        let shown = ChineseScriptConversion.simplifiedMetadata(
+            title: state.title,
+            artist: state.artist,
+            album: state.album
+        )
+
+        if shown.title != self.songTitle {
+            self.songTitle = shown.title
         }
 
-        if state.artist != self.artistName {
-            self.artistName = state.artist
+        if shown.artist != self.artistName {
+            self.artistName = shown.artist
         }
 
-        if state.album != self.album {
-            self.album = state.album
+        if shown.album != self.album {
+            self.album = shown.album
         }
 
         let durationChanged = state.duration != self.songDuration
@@ -1985,9 +2001,9 @@ class MusicManager: ObservableObject {
         let readsLocalLyrics = source == AppleMusicLocalLyrics.bundleIdentifier
             && Defaults[.mediaController] == .appleMusic
         let localTrack = AppleMusicLocalLyrics.Track(
-            title: songTitle,
-            artist: artistName,
-            album: album,
+            title: sourceTitle,
+            artist: sourceArtist,
+            album: sourceAlbum,
             duration: songDuration.isFinite && songDuration > 0 ? songDuration : nil
         )
         let readsStoredLyrics = !forceFetch
@@ -2110,9 +2126,9 @@ class MusicManager: ObservableObject {
 
     // pi-lens-ignore: large_tuple
     private func currentLyricsLookupContext() -> (key: LyricsLookupKey, requestArtist: String, requestTitle: String, requestAlbum: String)? {
-        let requestArtist = normalizedLyricsRequestComponent(artistName)
-        let requestTitle = normalizedLyricsTitle(songTitle)
-        let requestAlbum = normalizedLyricsRequestComponent(album)
+        let requestArtist = normalizedLyricsRequestComponent(sourceArtist)
+        let requestTitle = normalizedLyricsTitle(sourceTitle)
+        let requestAlbum = normalizedLyricsRequestComponent(sourceAlbum)
 
         let key = LyricsLookupKey(
             title: requestTitle.lowercased(),
@@ -2158,7 +2174,8 @@ class MusicManager: ObservableObject {
     }
 
     func applyLyricsToDisplay(_ resolution: LyricsResolution) {
-        let lyrics = resolution.lines
+        // Converted here, at display, so the caches keep the lyrics as served.
+        let lyrics = ChineseScriptConversion.simplified(resolution.lines)
         syncedLyrics = lyrics
         lyricsAvailability = resolution.availability
         currentLyricIndex = -1
@@ -2402,8 +2419,8 @@ class MusicManager: ObservableObject {
             return
         }
 
-        let title = songTitle
-        let artist = artistName
+        let title = sourceTitle
+        let artist = sourceArtist
 
         Task {
             let url = await AnimatedArtworkManager.shared.fetchAnimatedArtworkURL(
